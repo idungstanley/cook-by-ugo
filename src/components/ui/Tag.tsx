@@ -6,6 +6,7 @@ const TONES = {
   jollof: 'bg-jollof text-white',
   ewedu: 'bg-ewedu text-white',
   paper: 'bg-paper text-cocoa',
+  muted: 'bg-cocoa/10 text-muted',
 } as const
 
 interface TagProps extends ComponentProps<'span'> {

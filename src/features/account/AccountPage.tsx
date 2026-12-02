@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from '@tanstack/react-router'
-import { Star } from 'lucide-react'
+import { LifeBuoy, LogOut, Receipt, Star, UserRound, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
@@ -22,8 +22,10 @@ import {
   useSignOut,
   useUpdateProfile,
 } from '@/services/account/account.queries'
+import { cn } from '@/lib/cn'
 import { useRecentOrdersStore } from '@/stores/recentOrders.store'
 import type { Account, AccountOrder, OrderStatus } from '@/types'
+import { type AccountTab } from './accountTabs'
 import { AuthPanel } from './AuthPanel'
 
 const STATUS_LABELS: Record<OrderStatus, string> = {
@@ -117,9 +119,9 @@ const ProfileForm = ({ account }: { account: Account }) => {
     <form
       noValidate
       onSubmit={handleSubmit(save)}
-      className="flex flex-col gap-4 rounded-card bg-paper p-5 shadow-sm"
+      className="flex flex-col gap-4 rounded-card bg-paper p-5 shadow-sm md:p-7"
     >
-      <h2 className="text-xl">Your details</h2>
+      <h2 className="text-2xl">Your details</h2>
       <p className="-mt-3 text-sm text-muted">Saved here, they fill in checkout for you.</p>
       <TextField label="Full name" error={errors.name?.message} {...register('name')} />
       <PhoneField
@@ -250,50 +252,132 @@ const DeviceOrders = () => {
   )
 }
 
-const SignedIn = ({ account }: { account: Account }) => {
+const TAB_ITEMS: { id: AccountTab; label: string; icon: LucideIcon }[] = [
+  { id: 'orders', label: 'Orders', icon: Receipt },
+  { id: 'details', label: 'Your details', icon: UserRound },
+]
+
+const ITEM =
+  'flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition hover:bg-cocoa/5'
+
+/** Help and sign out: in the sidebar on wide screens, under the page on phones. */
+const AccountLinks = ({ onSignOut, className }: { onSignOut: () => void; className?: string }) => (
+  <div className={className}>
+    <Link to="/contact" className={cn(ITEM, 'text-cocoa')}>
+      <LifeBuoy className="size-4" />
+      Help
+    </Link>
+    <button type="button" onClick={onSignOut} className={cn(ITEM, 'text-muted hover:text-jollof')}>
+      <LogOut className="size-4" />
+      Sign out
+    </button>
+  </div>
+)
+
+/** A sidebar menu on wide screens, two equal tabs across the top on phones. */
+const AccountNav = ({
+  tab,
+  ordersNeedingAction,
+  onSignOut,
+}: {
+  tab: AccountTab
+  ordersNeedingAction: number
+  onSignOut: () => void
+}) => (
+  <nav aria-label="Account" className="lg:sticky lg:top-24 lg:self-start">
+    <div className="grid grid-cols-2 gap-1 rounded-full bg-cocoa/5 p-1 lg:flex lg:flex-col lg:rounded-none lg:bg-transparent lg:p-0">
+      {TAB_ITEMS.map(({ id, label, icon: Icon }) => {
+        const active = id === tab
+        return (
+          <Link
+            key={id}
+            to="/account"
+            search={{ tab: id === 'orders' ? undefined : id }}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+              'flex items-center justify-center gap-2 rounded-full px-3 py-2.5 text-sm font-semibold transition lg:justify-start lg:gap-2.5 lg:rounded-xl lg:px-4',
+              active ? 'bg-cocoa text-paper' : 'text-cocoa hover:bg-cocoa/5',
+            )}
+          >
+            <Icon className="size-4" />
+            {label}
+            {id === 'orders' && ordersNeedingAction > 0 && (
+              <span className="grid size-5 place-items-center rounded-full bg-jollof text-[11px] text-white lg:ml-auto">
+                {ordersNeedingAction}
+              </span>
+            )}
+          </Link>
+        )
+      })}
+    </div>
+    <AccountLinks
+      onSignOut={onSignOut}
+      className="mt-4 hidden flex-col border-t border-line pt-4 lg:flex"
+    />
+  </nav>
+)
+
+const OrdersPanel = ({ orders, isPending }: { orders?: AccountOrder[]; isPending: boolean }) => (
+  <section className="rounded-card bg-paper p-5 shadow-sm md:p-7">
+    <h2 className="text-2xl">Your orders</h2>
+    <p className="text-sm text-muted">Track an order, update it, or rate it once it arrives.</p>
+    {isPending ? (
+      <p className="py-6 text-sm text-muted">Loading your orders...</p>
+    ) : orders?.length ? (
+      <ul className="mt-2">
+        {orders.map((order) => (
+          <OrderRow key={order.id} order={order} />
+        ))}
+      </ul>
+    ) : (
+      <StatusMessage
+        title="No orders yet"
+        body="Your orders show here, including earlier ones placed with the same email and phone number."
+        action={
+          <Link to="/menu" className={buttonStyles()}>
+            See the menu
+          </Link>
+        }
+      />
+    )}
+  </section>
+)
+
+const SignedIn = ({ account, tab }: { account: Account; tab: AccountTab }) => {
   const signOut = useSignOut()
   const { data: orders, isPending } = useAccountOrders(true)
+  const needingAction = orders?.filter(({ status }) => status === 'awaiting-customer').length ?? 0
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
-      <div className="flex flex-col gap-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-jollof">Your account</p>
-          <h1 className="text-4xl">Hi {account.name.split(' ')[0]}</h1>
-          <p className="text-sm text-muted">{account.email}</p>
-        </div>
-        <ProfileForm account={account} />
-        <Button variant="ghost" className="self-start" onClick={() => signOut.mutate()}>
-          Sign out
-        </Button>
-      </div>
-      <section className="rounded-card bg-paper p-5 shadow-sm">
-        <h2 className="text-xl">Your orders</h2>
-        {isPending ? (
-          <p className="py-6 text-sm text-muted">Loading your orders...</p>
-        ) : orders?.length ? (
-          <ul>
-            {orders.map((order) => (
-              <OrderRow key={order.id} order={order} />
-            ))}
-          </ul>
-        ) : (
-          <StatusMessage
-            title="No orders yet"
-            body="Your orders show here, including earlier ones placed with the same email and phone number."
-            action={
-              <Link to="/menu" className={buttonStyles()}>
-                See the menu
-              </Link>
-            }
+    <div className="flex flex-col gap-6">
+      <header>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-jollof">Your account</p>
+        <h1 className="text-4xl">Hi {account.name.split(' ')[0]}</h1>
+        <p className="text-sm text-muted">{account.email}</p>
+      </header>
+      <div className="grid gap-6 lg:grid-cols-[220px_1fr] lg:gap-10">
+        <AccountNav
+          tab={tab}
+          ordersNeedingAction={needingAction}
+          onSignOut={() => signOut.mutate()}
+        />
+        <div className="min-w-0 max-w-3xl">
+          {tab === 'orders' ? (
+            <OrdersPanel orders={orders} isPending={isPending} />
+          ) : (
+            <ProfileForm account={account} />
+          )}
+          <AccountLinks
+            onSignOut={() => signOut.mutate()}
+            className="mt-4 flex justify-center gap-2 lg:hidden"
           />
-        )}
-      </section>
+        </div>
+      </div>
     </div>
   )
 }
 
-export const AccountPage = () => {
+export const AccountPage = ({ tab = 'orders' }: { tab?: AccountTab }) => {
   const { data: account, isPending } = useAccount()
 
   return (
@@ -302,7 +386,7 @@ export const AccountPage = () => {
         {isPending ? (
           <StatusMessage title="Loading..." />
         ) : account ? (
-          <SignedIn account={account} />
+          <SignedIn account={account} tab={tab} />
         ) : (
           <>
             <AuthPanel />
