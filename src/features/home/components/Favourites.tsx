@@ -8,7 +8,7 @@ import { SectionHeading } from '@/components/ui/SectionHeading'
 import { DishCard } from '@/features/menu/components/DishCard'
 import { DishGridSkeleton } from '@/features/menu/components/DishGridSkeleton'
 import { useCategories, useDishes, useFavourites } from '@/services/menu/menu.queries'
-import type { CategoryId } from '@/types'
+import type { CategoryId, Dish } from '@/types'
 
 const CARDS_SHOWN = 6
 
@@ -25,10 +25,18 @@ export const Favourites = () => {
         .slice(0, CARDS_SHOWN)
         .map((dish) => ({ dish }))
     }
-    return (favourites ?? []).flatMap(({ dishId, tag, description }) => {
+    const picked = (favourites ?? []).flatMap(({ dishId, tag, description }) => {
       const dish = dishes?.find(({ id }) => id === dishId)
       return dish ? [{ dish, tag, description }] : []
     })
+    if (picked.length) return picked
+    // No favourites picked in the admin yet: show popular, in-stock dishes first.
+    const rank = (dish: Dish) =>
+      (dish.soldOut ? 2 : 0) + (dish.badges?.includes('Popular') ? 0 : 1)
+    return [...(dishes ?? [])]
+      .sort((a, b) => rank(a) - rank(b))
+      .slice(0, CARDS_SHOWN)
+      .map((dish) => ({ dish }))
   }, [category, dishes, favourites])
 
   return (
